@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Goodnight Gorilla - Interactive Story</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Segoe UI', 'Comic Sans MS', cursive, sans-serif;
+            background: #0b0e2a;
+            overflow: hidden;
+            height: 100dvh;
+            touch-action: manipulation;
+            position: relative;
+        }
+
+        /* ── Stars ── */
+        #stars-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* ── Moon ── */
+        .moon {
+            position: fixed;
+            top: 4vh;
+            right: 8vw;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: #ffe9a0;
+            box-shadow: 0 0 40px #ffe9a080, 0 0 80px #ffe9a040;
+            z-index: 1;
+        }
+        .moon::after {
+            content: '';
+            position: absolute;
+            top: -8px;
+            left: 12px;
+            width: 55px;
+            height: 55px;
+            border-radius: 50%;
+            background: #0b0e2a;
+        }
+
+        /* ── Screens ── */
+        .screen {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            transition: opacity 0.8s ease, transform 0.8s ease;
+            padding: 12px;
+        }
+        .screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(0.95);
+        }
+
+        /* ── Welcome ── */
+        #welcome-screen {
+            background: radial-gradient(ellipse at 50% 80%, #1a1f4e 0%, #0b0e2a 70%);
+        }
+        .title-gorilla {
+            font-size: clamp(80px, 25vw, 130px);
+            animation: float 3s ease-in-out infinite;
+            cursor: pointer;
+            filter: drop-shadow(0 8px 24px rgba(255,255,255,0.15));
+        }
+        .title-gorilla img {
+            width: clamp(100px, 28vw, 160px);
+            height: clamp(100px, 28vw, 160px);
+            object-fit: cover;
+            border-radius: 50%;
+            box-shadow: 0 4px 30px rgba(255,255,255,0.2);
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-16px); }
+        }
+        .title-text {
+            font-size: clamp(28px, 7vw, 48px);
+            color: #ffe9a0;
+            text-shadow: 0 0 30px #ffe9a066;
+            letter-spacing: 2px;
+            margin-top: 8px;
+            font-weight: 800;
+        }
+        .title-sub {
+            font-size: clamp(14px, 2.5vw, 18px);
+            color: #aab0dd;
+            margin-top: 4px;
+            opacity: 0.8;
+        }
+        .btn-start {
+            margin-top: 28px;
+            padding: 18px 64px;
+            font-size: clamp(22px, 5vw, 32px);
+            font-weight: 800;
+            border: none;
+            border-radius: 100px;
+            background: linear-gradient(135deg, #ffb347, #ff8a00);
+            color: #fff;
+            box-shadow: 0 8px 32px rgba(255,138,0,0.4);
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+            touch-action: manipulation;
+        }
+        .btn-start:active { transform: scale(0.94); }
+
+        /* ── Game Screen ── */
+        #game-screen {
+            background: radial-gradient(ellipse at 50% 120%, #161d4a 0%, #0b0e2a 60%);
+            gap: 4px;
+        }
+        .game-header {
+            text-align: center;
+            z-index: 2;
+            min-height: 70px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 0 16px;
+        }
+        .game-prompt {
+            font-size: clamp(20px, 4.5vw, 32px);
+            color: #fff;
+            font-weight: 700;
+            text-shadow: 0 2px 16px rgba(0,0,0,0.5);
+            transition: opacity 0.6s ease;
+        }
+        .game-prompt .highlight {
+            color: #ffe9a0;
+        }
+        .game-prompt .target-img {
+            width: clamp(40px, 8vw, 60px);
+            height: clamp(40px, 8vw, 60px);
+            object-fit: cover;
+            border-radius: 50%;
+            vertical-align: middle;
+            display: inline-block;
+            animation: pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 0 20px rgba(255,255,255,0.15);
+        }
+        @keyframes pop-in {
+            0% { transform: scale(0) rotate(-10deg); }
+            100% { transform: scale(1) rotate(0deg); }
+        }
+
+        /* ── Cages Grid ── */
+        .cage-container {
+            position: relative;
+            width: 100%;
+            max-width: 620px;
+            margin: 4px auto;
+            z-index: 2;
+        }
+        .cage-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: clamp(8px, 1.5vw, 14px);
+        }
+
+        /* ── Individual Cage ── */
+        .cage {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            border-radius: 18px;
+            background: rgba(0,0,0,0.35);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.3s ease, box-shadow 0.4s ease;
+            touch-action: manipulation;
+            border: 3px solid var(--cage-color);
+            box-shadow: 0 0 20px rgba(0,0,0,0.4), inset 0 0 30px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .cage:active { transform: scale(0.95); }
+
+        /* ── Cage Bars ── */
+        .cage-bars {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3;
+            transition: opacity 1.2s ease;
+            background:
+                repeating-linear-gradient(
+                    90deg,
+                    transparent 0px,
+                    transparent 7px,
+                    var(--cage-color) 7px,
+                    var(--cage-color) 9px
+                );
+            opacity: 0.55;
+            border-radius: 15px;
+        }
+        .cage-bars::before,
+        .cage-bars::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 5px;
+            background: var(--cage-color);
+            opacity: 0.5;
+        }
+        .cage-bars::before { top: 20%; }
+        .cage-bars::after { bottom: 20%; }
+
+        /* ── Cage Animal Image Inside ── */
+        .cage-animal {
+            position: relative;
+            z-index: 1;
+            width: 92%;
+            height: 92%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 12px;
+            transition: transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.6s ease;
+        }
+        .cage-animal img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 12px;
+            transition: transform 0.8s ease;
+        }
+        .cage-animal .emoji-fallback {
+            font-size: clamp(36px, 10vw, 60px);
+        }
+
+        /* ── Cage status overlay ── */
+        .cage-status {
+            position: absolute;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 4;
+            font-size: clamp(18px, 4vw, 28px);
+            opacity: 0;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            pointer-events: none;
+        }
+        .cage-status.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(-4px);
+        }
+        .cage-status.key {
+            animation: key-bounce 1.2s ease-in-out infinite;
+        }
+        @keyframes key-bounce {
+            0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
+            50% { transform: translateX(-50%) translateY(-10px) scale(1.1); }
+        }
+
+        /* ── Cage glow when target ── */
+        .cage.targeted {
+            animation: cage-glow 1.5s ease-in-out infinite;
+            border-width: 3px;
+        }
+        @keyframes cage-glow {
+            0%, 100% { box-shadow: 0 0 20px var(--cage-color), 0 0 0 rgba(255,255,255,0); }
+            50% { box-shadow: 0 0 30px var(--cage-color), 0 0 60px rgba(255,255,255,0.08); }
+        }
+
+        /* ── Cage Open State ── */
+        .cage.open .cage-bars { opacity: 0; }
+        .cage.open .cage-animal {
+            transform: translateY(-20px) scale(1.15);
+            opacity: 0;
+        }
+        .cage.done { border-color: rgba(255,255,255,0.08); opacity: 0.4; }
+        .cage.done .cage-animal { opacity: 0; }
+
+        /* ── Freed Animals Display ── */
+        .freed-area {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: clamp(4px, 1vw, 10px);
+            min-height: 50px;
+            z-index: 2;
+            padding: 4px 0;
+        }
+        .freed-animal {
+            width: clamp(48px, 10vw, 66px);
+            height: clamp(48px, 10vw, 66px);
+            border-radius: 50%;
+            object-fit: cover;
+            animation: freed-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+            border: 2px solid rgba(255,255,255,0.2);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        .freed-area .emoji-fallback {
+            font-size: clamp(34px, 7vw, 50px);
+            display: inline-block;
+            animation: freed-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        @keyframes freed-pop {
+            0% { transform: scale(0) translateY(30px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .freed-animal.sleepy {
+            animation: freed-pop 0.6s ease reverse forwards;
+        }
+
+        /* ── Progress (key icons) ── */
+        .progress-bar {
+            display: flex;
+            gap: 8px;
+            z-index: 2;
+            padding: 4px 0;
+        }
+        .progress-dot {
+            width: clamp(12px, 2.5vw, 18px);
+            height: clamp(12px, 2.5vw, 18px);
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.15);
+            transition: all 0.5s ease;
+        }
+        .progress-dot.filled {
+            background: var(--cage-color, #ffe9a0);
+            border-color: var(--cage-color, #ffe9a0);
+            box-shadow: 0 0 12px var(--cage-color, #ffe9a0);
+            transform: scale(1.15);
+        }
+
+        /* ── Parade Phase ── */
+        .parade-area {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            z-index: 2;
+            overflow: hidden;
+        }
+        .parade-area .path {
+            position: absolute;
+            bottom: 15%;
+            left: 5%;
+            right: 5%;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), rgba(255,255,200,0.12), rgba(255,255,255,0.08), transparent);
+            border-radius: 2px;
+        }
+        .parade-area .path::after {
+            content: '';
+            position: absolute;
+            top: -6px;
+            left: 10%;
+            right: 10%;
+            height: 12px;
+            background: radial-gradient(ellipse, rgba(255,255,200,0.04) 0%, transparent 70%);
+        }
+        .parade-zookeeper {
+            position: absolute;
+            bottom: 12%;
+            font-size: clamp(48px, 12vw, 72px);
+            left: -80px;
+            animation: parade-walk 10s linear forwards, walk-bob 0.45s ease-in-out infinite;
+            z-index: 3;
+            filter: drop-shadow(0 4px 20px rgba(0,0,0,0.5));
+            line-height: 1;
+        }
+        .parade-animal {
+            position: absolute;
+            bottom: 14%;
+            width: clamp(52px, 11vw, 76px);
+            height: clamp(52px, 11vw, 76px);
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+            left: -80px;
+            animation: parade-walk 10s linear forwards, walk-bob 0.45s ease-in-out infinite;
+        }
+        .parade-area .emoji-fallback {
+            font-size: clamp(42px, 10vw, 60px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+        }
+        @keyframes parade-walk {
+            0% { left: -80px; }
+            100% { left: calc(100% + 80px); }
+        }
+        @keyframes walk-bob {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+        .parade-animal:nth-child(1) { bottom: 10%; }
+        .parade-animal:nth-child(2) { bottom: 25%; animation-delay: 0.3s; }
+        .parade-animal:nth-child(3) { bottom: 40%; animation-delay: 0.6s; }
+        .parade-animal:nth-child(4) { bottom: 55%; animation-delay: 0.9s; }
+        .parade-animal:nth-child(5) { bottom: 70%; animation-delay: 1.2s; }
+        .parade-animal:nth-child(6) { bottom: 85%; animation-delay: 1.5s; }
+
+        /* ── Sleep indicator on cages (return phase) ── */
+        .cage-status.sleep {
+            animation: sleep-float 1.4s ease-in-out infinite;
+        }
+        @keyframes sleep-float {
+            0%, 100% { transform: translateX(-50%) translateY(-4px) scale(1); }
+            50% { transform: translateX(-50%) translateY(-10px) scale(1.2); }
+        }
+
+        /* ── ZZZ popup ── */
+        .zzz-popup {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+        .zzz-popup.show { opacity: 1; }
+        .zzz-popup .big-emoji {
+            font-size: clamp(100px, 35vw, 180px);
+            filter: drop-shadow(0 0 50px rgba(255,255,233,0.3));
+            animation: zzz-float 2s ease-out forwards;
+        }
+        .zzz-popup .big-emoji img {
+            width: clamp(100px, 35vw, 180px);
+            height: clamp(100px, 35vw, 180px);
+            object-fit: cover;
+            border-radius: 50%;
+            box-shadow: 0 0 60px rgba(255,255,255,0.3);
+        }
+        .zzz-popup .big-emoji .emoji-fallback {
+            font-size: clamp(100px, 35vw, 180px);
+        }
+        @keyframes zzz-float {
+            0% { transform: scale(0) translateY(30px); opacity: 0; }
+            25% { transform: scale(1.2) translateY(-10px); opacity: 1; }
+            50% { transform: scale(1) translateY(0); opacity: 1; }
+            100% { transform: scale(0.85) translateY(-40px); opacity: 0; }
+        }
+        .zzz-popup .goodnight-text {
+            position: absolute;
+            bottom: 28%;
+            font-size: clamp(22px, 5vw, 36px);
+            color: #ffe9a0;
+            font-weight: 800;
+            text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+            animation: fade-up 1.5s ease-out forwards;
+        }
+        @keyframes fade-up {
+            0% { opacity: 0; transform: translateY(15px); }
+            25% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-25px); }
+        }
+
+        /* ── Inter-phase message ── */
+        .story-message {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 15;
+            background: rgba(11,14,42,0.85);
+            backdrop-filter: blur(8px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.8s ease;
+            padding: 24px;
+        }
+        .story-message.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .story-message .msg-emoji {
+            font-size: clamp(60px, 20vw, 100px);
+            margin-bottom: 12px;
+            animation: float 2.5s ease-in-out infinite;
+        }
+        .story-message .msg-emoji img {
+            width: clamp(60px, 20vw, 100px);
+            height: clamp(60px, 20vw, 100px);
+            object-fit: cover;
+            border-radius: 50%;
+        }
+        .story-message .msg-text {
+            font-size: clamp(24px, 5vw, 40px);
+            color: #ffe9a0;
+            font-weight: 800;
+            text-shadow: 0 0 30px #ffe9a066;
+            text-align: center;
+            line-height: 1.4;
+        }
+        .story-message .msg-sub {
+            font-size: clamp(14px, 3vw, 20px);
+            color: #aab0dd;
+            margin-top: 8px;
+        }
+        .story-message .msg-btn {
+            margin-top: 24px;
+            padding: 14px 48px;
+            font-size: clamp(18px, 4vw, 26px);
+            font-weight: 700;
+            border: none;
+            border-radius: 100px;
+            background: linear-gradient(135deg, #60a5fa, #3b82f6);
+            color: #fff;
+            box-shadow: 0 8px 32px rgba(59,130,246,0.3);
+            cursor: pointer;
+            transition: transform 0.15s;
+            touch-action: manipulation;
+        }
+        .story-message .msg-btn:active { transform: scale(0.94); }
+
+        /* ── Celebration ── */
+        #celebrate-screen {
+            background: radial-gradient(ellipse at 50% 80%, #1a1f4e 0%, #0b0e2a 70%);
+        }
+        .celebrate-title {
+            font-size: clamp(30px, 8vw, 52px);
+            color: #ffe9a0;
+            text-shadow: 0 0 40px #ffe9a066;
+            font-weight: 800;
+            margin-bottom: 4px;
+        }
+        .celebrate-sub {
+            font-size: clamp(14px, 3vw, 20px);
+            color: #aab0dd;
+            margin-bottom: 12px;
+        }
+        .celebrate-cages {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: clamp(6px, 1.5vw, 14px);
+            margin: 12px 0;
+            max-width: 520px;
+        }
+        .celebrate-cage {
+            width: clamp(60px, 14vw, 90px);
+            height: clamp(60px, 14vw, 90px);
+            border-radius: 14px;
+            border: 3px solid var(--cage-color);
+            background: rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+        .celebrate-cage .bars {
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(
+                90deg,
+                transparent 0px,
+                transparent 5px,
+                var(--cage-color) 5px,
+                var(--cage-color) 6px
+            );
+            opacity: 0.4;
+            pointer-events: none;
+            border-radius: 11px;
+            z-index: 2;
+        }
+        .celebrate-cage .animal {
+            position: relative;
+            z-index: 1;
+            width: 70%;
+            height: 70%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: sleep-breathe 2.5s ease-in-out infinite alternate;
+        }
+        .celebrate-cage .animal img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 50%;
+        }
+        .celebrate-cage .animal .emoji-fallback {
+            font-size: clamp(24px, 6vw, 40px);
+        }
+        .celebrate-cage .sleep-zzz {
+            position: absolute;
+            top: -6px;
+            right: 2px;
+            font-size: clamp(12px, 3vw, 18px);
+            animation: zzz-drift 2s ease-in-out infinite;
+            z-index: 3;
+        }
+        @keyframes sleep-breathe {
+            0% { transform: scale(1); opacity: 0.85; }
+            100% { transform: scale(0.92); opacity: 0.55; }
+        }
+        @keyframes zzz-drift {
+            0% { transform: translateY(0) translateX(0); opacity: 0; }
+            30% { opacity: 1; }
+            100% { transform: translateY(-20px) translateX(8px); opacity: 0; }
+        }
+
+        .btn-replay {
+            margin-top: 16px;
+            padding: 14px 48px;
+            font-size: clamp(18px, 4vw, 24px);
+            font-weight: 700;
+            border: none;
+            border-radius: 100px;
+            background: linear-gradient(135deg, #60a5fa, #3b82f6);
+            color: #fff;
+            box-shadow: 0 8px 32px rgba(59,130,246,0.3);
+            cursor: pointer;
+            transition: transform 0.15s;
+            touch-action: manipulation;
+        }
+        .btn-replay:active { transform: scale(0.94); }
+
+        /* ── Confetti ── */
+        .confetti-container {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            animation: confetti-fall linear forwards;
+        }
+        @keyframes confetti-fall {
+            0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0.2; }
+        }
+
+        /* ── Responsive ── */
+        @media (orientation: landscape) and (max-height: 500px) {
+            .cage-animal { width: 82%; height: 82%; }
+            .cage-animal .emoji-fallback { font-size: 28px; }
+            .cage-grid { gap: 6px; max-width: 480px; }
+            .game-prompt { font-size: 16px; }
+            .parade-area { height: 140px; }
+            .parade-animal { width: 44px; height: 44px; }
+            .parade-zookeeper { font-size: 36px; }
+            .freed-area { min-height: 40px; }
+            .freed-animal { width: 38px; height: 38px; }
+        }
+        @media (max-width: 380px) {
+            .cage { border-radius: 14px; }
+            .cage-animal .emoji-fallback { font-size: 28px; }
+        }
+
+        /* ── Scene label ── */
+        .scene-label {
+            font-size: clamp(11px, 2vw, 14px);
+            color: rgba(255,255,255,0.25);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            z-index: 2;
+            margin-top: 2px;
+        }
+
+        /* ── Image loading ── */
+        img {
+            -webkit-user-drag: none;
+            user-select: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ─── Stars ─── -->
+    <canvas id="stars-canvas"></canvas>
+
+    <!-- ─── Moon ─── -->
+    <div class="moon" aria-hidden="true"></div>
+
+    <!-- ─── Welcome Screen ─── -->
+    <div id="welcome-screen" class="screen">
+        <div class="title-gorilla" id="welcome-gorilla">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/Gorilla_gorilla_gorilla_01.jpg/640px-Gorilla_gorilla_gorilla_01.jpg"
+                 alt="Gorilla" onerror="this.outerHTML='<span class=\'emoji-fallback\' style=\'font-size:inherit\'>🦍</span>'">
+        </div>
+        <div class="title-text">Goodnight, Gorilla!</div>
+        <div class="title-sub">Follow the gorilla on a nighttime zoo adventure!</div>
+        <button class="btn-start" id="btn-start">⭐ Start the Story</button>
+    </div>
+
+    <!-- ─── Game Screen ─── -->
+    <div id="game-screen" class="screen hidden">
+        <div class="game-header" id="game-header">
+            <div class="game-prompt" id="game-prompt"></div>
+        </div>
+
+        <!-- Cage area -->
+        <div class="cage-container" id="cage-container">
+            <div class="cage-grid" id="cage-grid"></div>
+        </div>
+
+        <!-- Freed animals display -->
+        <div class="freed-area" id="freed-area"></div>
+
+        <!-- Progress -->
+        <div class="progress-bar" id="progress-bar"></div>
+        <div class="scene-label" id="scene-label">🌙 Zoo Night</div>
+    </div>
+
+    <!-- ─── ZZZ Popup ─── -->
+    <div class="zzz-popup" id="zzz-popup">
+        <div class="big-emoji" id="popup-emoji"></div>
+        <div class="goodnight-text" id="popup-text"></div>
+    </div>
+
+    <!-- ─── Story Transition Message ─── -->
+    <div class="story-message" id="story-message">
+        <div class="msg-emoji" id="msg-emoji"></div>
+        <div class="msg-text" id="msg-text"></div>
+        <div class="msg-sub" id="msg-sub"></div>
+        <button class="msg-btn" id="msg-btn"></button>
+    </div>
+
+    <!-- ─── Celebration Screen ─── -->
+    <div id="celebrate-screen" class="screen hidden">
+        <div class="celebrate-title">🌙 Goodnight, Everyone!</div>
+        <div class="celebrate-sub">All the animals are fast asleep ✨</div>
+        <div class="celebrate-cages" id="celebrate-cages"></div>
+        <button class="btn-replay" id="btn-replay">🔄 Play Again</button>
+    </div>
+
+    <!-- ─── Confetti Container ─── -->
+    <div class="confetti-container" id="confetti-container"></div>
+
+    <script>
+        // ──────────────────────────────────────────────
+        // Image error fallback
+        // ──────────────────────────────────────────────
+        function imgFallback(img, emoji) {
+            const span = document.createElement('span');
+            span.className = 'emoji-fallback';
+            span.textContent = emoji;
+            img.replaceWith(span);
+        }
+
+        // ──────────────────────────────────────────────
+        // Animals — each with a different colored cage
+        // ──────────────────────────────────────────────
+        const ANIMALS = [
+            { id: 'gorilla',   emoji: '🦍', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/Gorilla_gorilla_gorilla_01.jpg/640px-Gorilla_gorilla_gorilla_01.jpg', name: 'Gorilla',   cageColor: '#e74c3c' },
+            { id: 'elephant',  emoji: '🐘', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/Elef.jpg/640px-Elef.jpg', name: 'Elephant',  cageColor: '#3498db' },
+            { id: 'lion',      emoji: '🦁', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/Lion_Face.jpg/640px-Lion_Face.jpg', name: 'Lion',      cageColor: '#f39c12' },
+            { id: 'hyena',     emoji: '🐶', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/Hyena_KrugerRoad.JPG/640px-Hyena_KrugerRoad.JPG', name: 'Hyena',     cageColor: '#2ecc71' },
+            { id: 'giraffe',   emoji: '🦒', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Giraffe_Zoom.JPG/640px-Giraffe_Zoom.JPG', name: 'Giraffe',   cageColor: '#f1c40f' },
+            { id: 'armadillo', emoji: '🦔', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Six-banded_armadillo_%28Euphractus_sexcinctus%29.JPG/640px-Six-banded_armadillo_%28Euphractus_sexcinctus%29.JPG', name: 'Armadillo', cageColor: '#9b59b6' },
+        ];
+
+        // ──────────────────────────────────────────────
+        // Game state
+        // ──────────────────────────────────────────────
+        const PHASE = { LET_OUT: 0, PARADE: 1, RETURN: 2, CELEBRATE: 3 };
+        let phase = PHASE.LET_OUT;
+        let currentAnimalIdx = 0;
+        let freedAnimals = [];
+        let isProcessing = false;
+        let returnIdx = 0;
+
+        // ──────────────────────────────────────────────
+        // Speech — SLOW rate (0.7 for gentle bedtime pace)
+        // ──────────────────────────────────────────────
+        function speak(text, rate = 0.7) {
+            if (!window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.rate = rate;
+            u.pitch = 1.0;
+            const voices = window.speechSynthesis.getVoices();
+            const preferred = voices.find(v => /zira|female|samantha|google.*english/i.test(v.name))
+                            || voices.find(v => /english/i.test(v.lang))
+                            || null;
+            if (preferred) u.voice = preferred;
+            window.speechSynthesis.speak(u);
+        }
+
+        if (window.speechSynthesis) {
+            speechSynthesis.getVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+            }
+        }
+
+        // ──────────────────────────────────────────────
+        // Stars Background
+        // ──────────────────────────────────────────────
+        function initStars() {
+            const c = document.getElementById('stars-canvas');
+            const ctx = c.getContext('2d');
+            let stars = [];
+            let w, h;
+
+            function resize() {
+                w = c.width = window.innerWidth;
+                h = c.height = window.innerHeight;
+                stars = [];
+                const count = Math.floor((w * h) / 4000);
+                for (let i = 0; i < count; i++) {
+                    stars.push({
+                        x: Math.random() * w,
+                        y: Math.random() * h,
+                        r: Math.random() * 1.8 + 0.4,
+                        a: Math.random(),
+                        speed: Math.random() * 0.008 + 0.003,
+                    });
+                }
+            }
+
+            function draw() {
+                ctx.clearRect(0, 0, w, h);
+                for (const s of stars) {
+                    s.a += s.speed;
+                    const alpha = (Math.sin(s.a) * 0.5 + 0.6);
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255,255,240,${alpha})`;
+                    ctx.fill();
+                    if (s.r > 1.4) {
+                        ctx.beginPath();
+                        ctx.arc(s.x, s.y, s.r * 3, 0, Math.PI * 2);
+                        ctx.fillStyle = `rgba(255,255,240,${alpha * 0.08})`;
+                        ctx.fill();
+                    }
+                }
+                requestAnimationFrame(draw);
+            }
+
+            window.addEventListener('resize', resize);
+            resize();
+            draw();
+        }
+        initStars();
+
+        // ──────────────────────────────────────────────
+        // Confetti
+        // ──────────────────────────────────────────────
+        function fireConfetti() {
+            const container = document.getElementById('confetti-container');
+            container.innerHTML = '';
+            const colors = ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff922b','#cc5de8','#ff6b9d'];
+            for (let i = 0; i < 100; i++) {
+                const el = document.createElement('div');
+                el.className = 'confetti';
+                el.style.left = Math.random() * 100 + '%';
+                el.style.background = colors[Math.floor(Math.random() * colors.length)];
+                el.style.width = (Math.random() * 8 + 4) + 'px';
+                el.style.height = (Math.random() * 8 + 4) + 'px';
+                el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+                el.style.animationDuration = (Math.random() * 2 + 2.5) + 's';
+                el.style.animationDelay = (Math.random() * 2.5) + 's';
+                container.appendChild(el);
+            }
+            setTimeout(() => container.innerHTML = '', 6000);
+        }
+
+        // ──────────────────────────────────────────────
+        // Helpers
+        // ──────────────────────────────────────────────
+        function shuffle(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+        function createAnimalImg(animal, className) {
+            const img = document.createElement('img');
+            img.src = animal.image;
+            img.alt = animal.name;
+            img.className = className || '';
+            img.loading = 'lazy';
+            img.onerror = function() { imgFallback(this, animal.emoji); };
+            return img;
+        }
+
+        function animalImgHTML(animal, className) {
+            return `<img src="${animal.image}" alt="${animal.name}" class="${className}" loading="lazy" onerror="imgFallback(this,'${animal.emoji}')">`;
+        }
+
+        // ──────────────────────────────────────────────
+        // ZZZ Popup
+        // ──────────────────────────────────────────────
+        function showZZZ(animal, text, duration = 2200) {
+            const popup = document.getElementById('zzz-popup');
+            const emojiEl = document.getElementById('popup-emoji');
+            emojiEl.innerHTML = animalImgHTML(animal, '');
+            document.getElementById('popup-text').textContent = text;
+            popup.classList.add('show');
+
+            const textEl = document.getElementById('popup-text');
+            emojiEl.style.animation = 'none';
+            textEl.style.animation = 'none';
+            void emojiEl.offsetWidth;
+            emojiEl.style.animation = '';
+            textEl.style.animation = '';
+
+            setTimeout(() => popup.classList.remove('show'), duration);
+        }
+
+        // ──────────────────────────────────────────────
+        // Story Message (between phases)
+        // ──────────────────────────────────────────────
+        function showStoryMessage(emojiHTML, text, sub, btnText) {
+            return new Promise(resolve => {
+                const el = document.getElementById('story-message');
+                document.getElementById('msg-emoji').innerHTML = emojiHTML;
+                document.getElementById('msg-text').textContent = text;
+                document.getElementById('msg-sub').textContent = sub || '';
+                const btn = document.getElementById('msg-btn');
+                btn.textContent = btnText || 'Continue →';
+                el.classList.add('show');
+
+                btn.onclick = () => {
+                    el.classList.remove('show');
+                    resolve();
+                };
+            });
+        }
+
+        // ──────────────────────────────────────────────
+        // RENDER: Cages
+        // ──────────────────────────────────────────────
+        function renderCages() {
+            const grid = document.getElementById('cage-grid');
+            grid.innerHTML = '';
+            ANIMALS.forEach(animal => {
+                const cage = document.createElement('div');
+                cage.className = 'cage';
+                cage.id = `cage-${animal.id}`;
+                cage.style.setProperty('--cage-color', animal.cageColor);
+                cage.dataset.id = animal.id;
+                cage.innerHTML = `
+                    <div class="cage-bars"></div>
+                    <div class="cage-animal">${animalImgHTML(animal, '')}</div>
+                    <div class="cage-status" id="cage-status-${animal.id}"></div>
+                `;
+                cage.addEventListener('click', () => onCageTap(animal.id));
+                cage.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    onCageTap(animal.id);
+                });
+                grid.appendChild(cage);
+            });
+        }
+
+        // ──────────────────────────────────────────────
+        // PHASE: Let Out
+        // ──────────────────────────────────────────────
+        async function phaseLetOut() {
+            phase = PHASE.LET_OUT;
+            currentAnimalIdx = 0;
+            freedAnimals = [];
+            isProcessing = false;
+
+            document.getElementById('scene-label').textContent = '🌙 Zoo Night';
+
+            renderCages();
+            updateProgress();
+            updateFreedDisplay();
+            setPrompt(ANIMALS[0], "Let's say goodnight...");
+
+            // Initial narration — slow
+            await sleep(400);
+            speak("Let's say goodnight to all the animals!", 0.65);
+            await sleep(1800);
+
+            // The gorilla is first — show key
+            await promptCageTap(0);
+        }
+
+        function setPrompt(animal, text) {
+            const el = document.getElementById('game-prompt');
+            if (typeof animal === 'string') {
+                el.innerHTML = `${text} <span class="target-emoji">${animal}</span>`;
+            } else {
+                el.innerHTML = `${text} ${animalImgHTML(animal, 'target-img')}`;
+            }
+        }
+
+        function highlightCage(index) {
+            document.querySelectorAll('.cage').forEach(c => c.classList.remove('targeted'));
+            if (index < ANIMALS.length) {
+                const cage = document.getElementById(`cage-${ANIMALS[index].id}`);
+                if (cage) cage.classList.add('targeted');
+            }
+        }
+
+        function updateProgress() {
+            const bar = document.getElementById('progress-bar');
+            const filledCount = (phase === PHASE.RETURN) ? returnIdx : freedAnimals.length;
+            bar.innerHTML = ANIMALS.map((a, i) => {
+                const filled = i < filledCount;
+                return `<div class="progress-dot ${filled ? 'filled' : ''}" style="${filled ? `--cage-color: ${a.cageColor}` : ''}"></div>`;
+            }).join('');
+        }
+
+        function updateFreedDisplay() {
+            const area = document.getElementById('freed-area');
+            area.innerHTML = freedAnimals.map(a => animalImgHTML(a, 'freed-animal')).join('');
+        }
+
+        async function promptCageTap(index) {
+            if (index >= ANIMALS.length) {
+                // All animals freed — transition to parade
+                await sleep(600);
+                await showStoryMessage(
+                    '🦍🔑',
+                    'All the animals are out!',
+                    'They followed the zookeeper home...',
+                    "Let's go! →"
+                );
+                phaseParade();
+                return;
+            }
+
+            const animal = ANIMALS[index];
+            highlightCage(index);
+
+            // Show key icon on this cage
+            const statusEl = document.getElementById(`cage-status-${animal.id}`);
+            if (index === 0) {
+                statusEl.textContent = '🔑';
+                statusEl.className = 'cage-status show key';
+                setPrompt(animal, '🔑 Tap to open ');
+                speak(`Tap the cage to let the ${animal.name} out!`, 0.7);
+            } else {
+                statusEl.textContent = '🔒';
+                statusEl.className = 'cage-status show';
+                setPrompt(animal, '🔓 Let out ');
+                speak(`Let the ${animal.name} out!`, 0.7);
+            }
+        }
+
+        async function onCageTap(animalId) {
+            if (isProcessing) return;
+
+            if (phase === PHASE.LET_OUT) {
+                const expected = ANIMALS[currentAnimalIdx];
+                if (!expected || animalId !== expected.id) return;
+
+                isProcessing = true;
+                const animal = expected;
+                const cage = document.getElementById(`cage-${animal.id}`);
+                const statusEl = document.getElementById(`cage-status-${animal.id}`);
+
+                cage.classList.remove('targeted');
+                statusEl.className = 'cage-status';
+                cage.classList.add('open');
+
+                speak(`Goodnight ${animal.name}!`, 0.7);
+                setPrompt(animal, '🌙 Goodnight, ');
+
+                await sleep(900);
+                cage.classList.add('done');
+                freedAnimals.push(animal);
+                updateFreedDisplay();
+                updateProgress();
+
+                await sleep(600);
+                showZZZ(animal, `🌙 Goodnight, ${animal.name}!`, 2000);
+                await sleep(1200);
+
+                currentAnimalIdx++;
+                isProcessing = false;
+                await sleep(500);
+                promptCageTap(currentAnimalIdx);
+            } else if (phase === PHASE.RETURN) {
+                await handleReturnTap(animalId);
+            }
+        }
+
+        // ──────────────────────────────────────────────
+        // PHASE: Parade
+        // ──────────────────────────────────────────────
+        async function phaseParade() {
+            phase = PHASE.PARADE;
+            isProcessing = true;
+
+            const container = document.getElementById('cage-container');
+            const freedArea = document.getElementById('freed-area');
+            container.style.display = 'none';
+            freedArea.style.display = 'none';
+            document.getElementById('scene-label').textContent = '🚶 Following the Zookeeper';
+
+            let paradeEl = document.getElementById('parade-area');
+            if (!paradeEl) {
+                paradeEl = document.createElement('div');
+                paradeEl.className = 'parade-area';
+                paradeEl.id = 'parade-area';
+                document.getElementById('game-screen').insertBefore(paradeEl, document.getElementById('progress-bar'));
+            }
+            paradeEl.style.display = 'block';
+            paradeEl.innerHTML = '';
+
+            setPrompt('🚶', 'The animals follow the zookeeper home...');
+
+            // Ground path
+            const path = document.createElement('div');
+            path.className = 'path';
+            paradeEl.appendChild(path);
+
+            // Zookeeper leading the parade
+            const keeper = document.createElement('div');
+            keeper.className = 'parade-zookeeper';
+            keeper.textContent = '👨‍🌾';
+            paradeEl.appendChild(keeper);
+
+            // Animals follow in single file
+            const shuffled = shuffle([...ANIMALS]);
+            shuffled.forEach((animal, i) => {
+                const el = document.createElement('img');
+                el.className = 'parade-animal';
+                el.src = animal.image;
+                el.alt = animal.name;
+                el.loading = 'lazy';
+                el.onerror = function() { imgFallback(this, animal.emoji); };
+                el.style.animationDelay = `${0.5 + i * 0.7}s`;
+                paradeEl.appendChild(el);
+            });
+
+            speak("They all follow the zookeeper home!", 0.7);
+
+            await sleep(12000);
+
+            paradeEl.style.display = 'none';
+            container.style.display = 'block';
+            freedArea.style.display = 'flex';
+
+            await showStoryMessage(
+                '🌙',
+                'Time for the animals to go to sleep',
+                'Put them back in their cages one by one',
+                'Tuck them in →'
+            );
+            phaseReturn();
+        }
+
+        // ──────────────────────────────────────────────
+        // PHASE: Return — tap the glowing cage to tuck each animal in
+        // ──────────────────────────────────────────────
+        async function phaseReturn() {
+            phase = PHASE.RETURN;
+            returnIdx = 0;
+            isProcessing = false;
+
+            document.getElementById('scene-label').textContent = '🌙 Tucking the Animals In';
+            document.getElementById('cage-container').style.display = 'block';
+            document.getElementById('freed-area').style.display = 'flex';
+
+            renderCages();
+            ANIMALS.forEach(a => {
+                const cage = document.getElementById(`cage-${a.id}`);
+                cage.classList.remove('done', 'open');
+            });
+
+            // Hide animals inside cages — they're outside waiting
+            document.querySelectorAll('.cage-animal').forEach(el => el.style.opacity = '0');
+
+            freedAnimals = [...ANIMALS];
+            updateFreedDisplay();
+            updateProgress();
+
+            await sleep(400);
+            promptReturn(0);
+        }
+
+        function promptReturn(index) {
+            if (index >= ANIMALS.length) {
+                setTimeout(() => showCelebration(), 600);
+                return;
+            }
+
+            const animal = ANIMALS[index];
+            highlightCage(index);
+            setPrompt(animal, '🌙 Tap the cage to tuck in ');
+            speak(`Time to put the ${animal.name} to bed!`, 0.7);
+
+            // Show sleep indicator on the cage
+            const statusEl = document.getElementById(`cage-status-${animal.id}`);
+            statusEl.textContent = '💤';
+            statusEl.className = 'cage-status show sleep';
+        }
+
+        async function handleReturnTap(animalId) {
+            if (returnIdx >= ANIMALS.length) return;
+            const expected = ANIMALS[returnIdx];
+            if (animalId !== expected.id) return;
+
+            isProcessing = true;
+            const animal = expected;
+            const cage = document.getElementById(`cage-${animal.id}`);
+            const statusEl = document.getElementById(`cage-status-${animal.id}`);
+
+            cage.classList.remove('targeted');
+            statusEl.className = 'cage-status';
+
+            // Pop animal into cage with scaling animation
+            const cageAnimal = cage.querySelector('.cage-animal');
+            cageAnimal.style.transition = 'none';
+            cageAnimal.style.opacity = '0';
+            cageAnimal.style.transform = 'scale(0)';
+
+            await sleep(50);
+
+            cageAnimal.style.transition = 'all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)';
+            cageAnimal.style.opacity = '1';
+            cageAnimal.style.transform = 'scale(1)';
+
+            // Mark freed animal as tucked in
+            const freedArea = document.getElementById('freed-area');
+            const animals = freedArea.querySelectorAll('.freed-animal');
+            if (animals[returnIdx]) {
+                animals[returnIdx].classList.add('sleepy');
+            }
+
+            showZZZ(animal, `🌙 Goodnight, ${animal.name}!`, 2200);
+            speak(`Goodnight ${animal.name}!`, 0.65);
+
+            returnIdx++;
+            updateProgress();
+
+            await sleep(1500);
+            isProcessing = false;
+            promptReturn(returnIdx);
+        }
+
+        // ──────────────────────────────────────────────
+        // Celebration
+        // ──────────────────────────────────────────────
+        function showCelebration() {
+            phase = PHASE.CELEBRATE;
+            showScreen('celebrate-screen');
+
+            const container = document.getElementById('celebrate-cages');
+            container.innerHTML = ANIMALS.map(a =>
+                `<div class="celebrate-cage" style="--cage-color: ${a.cageColor}">
+                    <div class="bars"></div>
+                    <span class="animal">${animalImgHTML(a, '')}</span>
+                    <span class="sleep-zzz">💤</span>
+                </div>`
+            ).join('');
+
+            setTimeout(() => speak('Goodnight everyone! Sleep tight!', 0.7), 400);
+            fireConfetti();
+
+            let count = 0;
+            const interval = setInterval(() => {
+                fireConfetti();
+                count++;
+                if (count >= 3) clearInterval(interval);
+            }, 1800);
+        }
+
+        // ──────────────────────────────────────────────
+        // Game start
+        // ──────────────────────────────────────────────
+        function startGame() {
+            showScreen('game-screen');
+            document.getElementById('cage-container').style.display = 'block';
+            document.getElementById('freed-area').style.display = 'flex';
+
+            const paradeEl = document.getElementById('parade-area');
+            if (paradeEl) paradeEl.style.display = 'none';
+
+            phaseLetOut();
+        }
+
+        // ──────────────────────────────────────────────
+        // Event bindings
+        // ──────────────────────────────────────────────
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-start').addEventListener('touchend', (e) => {
+            e.preventDefault();
+            startGame();
+        });
+
+        document.getElementById('btn-replay').addEventListener('click', () => {
+            document.getElementById('confetti-container').innerHTML = '';
+            startGame();
+        });
+        document.getElementById('btn-replay').addEventListener('touchend', (e) => {
+            e.preventDefault();
+            document.getElementById('confetti-container').innerHTML = '';
+            startGame();
+        });
+
+        document.getElementById('welcome-gorilla').addEventListener('click', () => {
+            speak('Goodnight Gorilla!', 0.7);
+        });
+
+        // ──────────────────────────────────────────────
+        // Kick off
+        // ──────────────────────────────────────────────
+        showScreen('welcome-screen');
+        setTimeout(() => speak('Goodnight Gorilla!', 0.7), 600);
+    </script>
+
+</body>
+</html>
